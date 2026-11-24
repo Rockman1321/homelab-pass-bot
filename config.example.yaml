@@ -1,0 +1,200 @@
+# pass-bot config. Nothing in here is a secret: tokens and passwords go in
+# .env (see .env.example), so this file stays safe to share or commit.
+#
+# Only home_assistant and ollama are required. Everything else can stay off
+# until you want it, so start with the brief and add features one at a time.
+
+timezone: America/New_York
+db_path: state.db
+
+schedule:
+  morning_brief: "06:00"      # the daily brief; also the "since yesterday" baseline
+  poll_minutes: 15            # re-collect; the HA card only updates when something changed
+  lookahead_days: 7
+
+# Event titles starting "Alex: ..." or "Alex - ..." are Alex's; untagged events
+# are shared. Keys are matched case-insensitively.
+person_prefixes:
+  alex: Alex
+  sam: Sam
+
+home_assistant:
+  url: http://homeassistant.local:8123
+  calendars:                  # what the brief reads
+    - calendar.household
+    - calendar.contact_birthdays
+  todo_lists:                 # the only lists the bot may read or write
+    - todo.household
+  weather_entity: weather.home
+  publish_script: script.pass_bot_publish_brief   # an HA script that stores the brief for a dashboard card
+
+icloud:                       # an extra CalDAV calendar, read-only (optional)
+  enabled: false
+  calendar_name: ""           # the calendar's name exactly as your calendar app shows it
+
+ollama:
+  url: http://ollama.local:11434
+  model: qwen3.5:4b
+  timeout_seconds: 180
+  headline: false             # true = the model writes a short headline; false = built from the data
+
+reminders:
+  enabled: true
+  stale_after_days: 3         # an undated to-do open this long gets a ping
+  ping_at: "10:00"            # one batched "needs you" message a day
+  backoff_days: [3, 7, 14]    # gap between re-pings of the same item; the last one repeats
+  skip_people: [Sam]          # don't ping about one person's items
+  due_soon_hours: 2           # to-dos with a due time get a heads-up this long before
+  timers:
+    enabled: true
+    late_grace_minutes: 120   # came due while the bot was down: still fire if this recent
+    renag_minutes: 30         # one follow-up if it's still open; 0 = off
+
+matrix:
+  enabled: true
+  homeserver: https://matrix.example.com
+  room_id: ""                 # a private, unencrypted room with you and the bot
+
+control:                      # chat commands in the Matrix room
+  enabled: true
+  allowed_senders: ["@owner:example.com"]
+  model: qwen3.5:4b
+  devices:                    # the only things chat can control
+    - {entity: light.office, name: Office lights, room: office}
+    - {entity: light.living_room, name: Living Room lights, room: living room}
+    - {entity: light.reading_lamp, name: Reading Lamp, aliases: [lamp], sweep: false}
+    - {entity: vacuum.robot, name: Robot vacuum, aliases: [roomba, vacuum]}
+    - {entity: button.cat_feeder_manual_feed, name: Cat feeder, aliases: [cat], confirm: true}
+    - {entity: climate.thermostat, name: Thermostat, comfort: [62, 78]}
+
+music:                        # Music Assistant, called directly (optional)
+  enabled: false
+  url: http://music-assistant.local:8095
+  players:                    # room word -> Music Assistant player name
+    office: Office
+    living room: Living Room
+  work_room: office           # weekdays during work_hours
+  work_hours: "09:00-17:00"
+  other_room: living room     # evenings and weekends
+  radio_room: office
+  radio_volume: 15
+  radio_seeds: []             # e.g. ["library://playlist/1"]
+
+email:
+  imap:                       # read-only IMAP mailboxes (any provider)
+    - name: personal
+      host: imap.example.com
+      username_env: PERSONAL_IMAP_USER
+      password_env: PERSONAL_IMAP_APP_PASSWORD
+      folders: [INBOX]
+      include_bulk: false
+  enabled: false              # Microsoft 365 mail through Graph
+  tenant_id: ""
+  client_id: ""
+  cert_path: graph/pass-bot.crt
+  key_path: graph/pass-bot.key
+  mailbox: owner@example.com
+  reply_window_days: 14       # "waiting on your reply" looks back this far
+  automated_senders:          # regexes on the sender: never "needs a reply"
+    - "no-?reply"
+    - "do-?not-?reply"
+    - "^(notifications?|alerts?|updates?|news(letter)?|marketing|info|billing|receipts?|support|hello|team)@"
+    - "mailer-daemon"
+  ignore_forwards: true
+  sort:                       # suggest folders, file approved senders with inbox rules
+    enabled: false
+    mailboxes: [owner@example.com]
+    suggest_at: "09:00"
+    min_messages: 3           # per sender, last 30 days
+  bills:
+    enabled: true
+    folders: [Bills]
+    window_days: 45
+    ping_after_days: 5
+    payment_before_days: 2    # an autopay notice up to 2 days before the bill still counts
+    same_company: {}          # e.g. {paypal.com: utility.example} if you pay through PayPal
+  waiting:
+    enabled: true
+    waiting_days: 3
+    window_days: 30
+    own_addresses: []         # your other addresses: mail to them isn't "a person"
+  triggers:                   # automated mail that means "do something"
+    - name: pest-control
+      sender: notifications@pest-control.example
+      subject: "on the way"
+      ping: "🐜 Pest control is on the way. Pets in?"
+      max_age_hours: 2
+    - name: pickup
+      sender: orders@store.example
+      subject: "ready for pickup"
+      todo: "Pick up the order"
+      todo_list: todo.household
+      max_age_hours: 48
+
+calendar_sync:                # the bot's own Nextcloud calendar (optional)
+  enabled: false
+  url: https://nextcloud.example.com
+  username_env: NEXTCLOUD_BOT_USER
+  password_env: NEXTCLOUD_BOT_APP_PASSWORD
+  calendar: pass-bot
+  display_name: Pass-bot
+  create: true                # false for a calendar shared to the bot: never create it
+  chat_person: Alex           # chat-added events belong to this person unless shared ("we", "us")
+  games:                      # a team's subscribed .ics schedule + the dates you have tickets
+    - key: team
+      team: Home City Hockey Club
+      short: Hockey
+      emoji: "🏒"
+      feed_url: https://calendar.example.com/team-schedule.ics
+      arrive_minutes: 30
+      length_minutes: 150
+      going: [2026-11-07, 2026-11-14]
+  household:                  # a shared calendar people add events to; editable from chat
+    enabled: false
+    nextcloud_calendar: household_shared_by_owner
+    ha_entity: calendar.household
+
+contacts_sync:                # a Nextcloud address book for contact lookups and birthdays
+  enabled: false
+  addressbook: contacts
+
+contacts:
+  enabled: true
+  aliases:                    # relationship words -> the contact's full name
+    mom: "Jane Doe"
+    dad: "John Doe"
+
+heads_up:
+  enabled: true
+  birthday_days: 7
+  remind_before_days: 2
+  skip_names: []              # e.g. pets
+
+holidays:
+  enabled: true
+  gift_days: 14               # Mother's Day, Father's Day, Valentine's, Christmas
+  clash_days: 7               # repeating events that land on a day-off holiday
+  skip: []
+  extra: []                   # e.g. [{name: "Family reunion", date: "07-18", off: true}]
+
+places:
+  enabled: true
+  radius_km: 60
+
+travel:                       # leave-by pings
+  enabled: false
+  person: person.alex         # origin = this person's location, else zone.home
+  lead_minutes: 15
+  buffer_min: 5
+  buffer_max: 15
+  lookahead_hours: 4
+
+lodging:                      # out-of-town events: stay over, hotels near the venue
+  enabled: true
+  out_of_town_minutes: 75
+  out_of_town_km: 80
+  programs: [Marriott Bonvoy, Hilton Honors]
+  favorite_brands: []
+  walk_km: 2.0
+  check_in: "15:00"
+  check_out: "11:00"

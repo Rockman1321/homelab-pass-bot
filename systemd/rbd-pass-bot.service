@@ -1,0 +1,20 @@
+[Unit]
+Description=rbd-pass-bot -- daily brief to Home Assistant + Matrix
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=passbot
+WorkingDirectory=/opt/rbd-pass-bot
+ExecStart=/opt/rbd-pass-bot/.venv/bin/python -m rbd_pass_bot.main
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/rbd-pass-bot
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

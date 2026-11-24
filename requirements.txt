@@ -1,0 +1,6 @@
+requests>=2.32
+PyYAML>=6.0
+python-dotenv>=1.0
+caldav>=3.6,<4     # 3.x search() API, checked 2026-10-26
+Markdown>=3.6
+msal>=1.31,<2      # Graph app-only auth with a certificate (Phase 2b)

@@ -1,0 +1,10 @@
+.env
+config.yaml
+state.db
+.venv/
+__pycache__/
+*.pyc
+graph/
+*.key
+*.pem
+*.pfx

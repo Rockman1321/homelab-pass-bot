@@ -43,6 +43,7 @@ HELP = """**What I can do**
 - Mail: "sort my mail", then "file 1 3", "file 2 as orders", "keep 4", "unsubscribe 1"; "mail rules", "stop filing example.com"
 - Mail by name: "file example.com to apartment", "route paypal.com "pay in 4" to bills in bills@", "stop routing paypal.com"
 - Bills: "bills" (unpaid, paid, not sure), "paid the electric company", "the electric company is on autopay", "ignore Chase bills", "payment schedules" (regular payments and what's expected next)
+- Questions: "what time is the game tonight?", "when's the next home game?", "what's on this weekend?", "is Jamie busy Friday night?"; then "where is it?", "and tomorrow?", "how long to get there?", "remind me an hour before"
 - What needs you: "what needs me?" (one ranked list), then "done 3" for a line; "card for Jamie" / "gift for Mom" after a 🎁 heads-up, "got it"; "follow up with Chris" / "drop Chris" for mail waiting on a reply
 
 Several at once: "pause the music and turn off the office lights", or one per line.
@@ -93,6 +94,9 @@ class Handler:
         from .contacts import ContactChat, addressbook_enabled
         self.contacts = (ContactChat(config) if getattr(getattr(config, "contacts", None), "enabled", False)
                          and addressbook_enabled(config) else None)
+        from .ask import AskChat
+        self.ask = AskChat(config, store, ha=self.ha) if getattr(getattr(config, "ask", None), "enabled", False) \
+            else None
         self.needs = NeedsChat(config, store, self.todos, self.bills, self.actor, self.pending)
 
     def handle(self, text: str, sender: str, now: datetime) -> str:
@@ -129,12 +133,27 @@ class Handler:
             self.pending[sender] = held
             reply = ("I didn't understand that as a change, so the event is still waiting. Reply yes or no, "
                      "or a change like “make it 2:30”, “for 2 hours”, “for both of us”.")
+        elif reply == UNKNOWN and self.ask is not None:
+            from .ask import QUESTION_MISS, looks_like_question
+            if looks_like_question(text):
+                reply = QUESTION_MISS
         return reply, intent
 
     def _reply_inner(self, text: str, sender: str, now: datetime) -> tuple[str, Intent | None]:
         answer = self._answer_pending(text, sender, now)
         if answer is not None:
             return answer, None
+
+        if self.ask is not None:
+            follow = self.ask.follow_up(text, sender, now)
+            if follow is not None:
+                if follow[0] == "rewrite":
+                    logger.info("ask follow-up rewritten to a command")
+                    reply, intent = self._reply_inner(follow[1], sender, now)
+                    return reply, intent
+                if follow[0] == "choose":
+                    self._ask_choose(sender, follow[2], now)
+                return follow[1], Intent("ask", "follow_up", source="grammar")
 
         if self.mail is not None:
             mail = self.mail.handle_command(text, now)
@@ -171,6 +190,14 @@ class Handler:
                                                    rows[i - 1], rows[i - 1]["interval_min"], datetime.now(now.tzinfo)))
             return reply, Intent("todo", action, source="grammar")
 
+        if self.ask is not None:
+            got = self.ask.handle(text, sender, now)
+            if got is not None:
+                reply, action, choices = got
+                if choices:
+                    self._ask_choose(sender, choices, now)
+                return reply, Intent("ask", action, source="grammar")
+
         event = self.events.handle(text, sender, now)
         if event is not None:
             return event[0], Intent("calendar", event[1], source="grammar")
@@ -205,6 +232,10 @@ class Handler:
                 return FALLBACK, None
         logger.info("intent: %s", intent.as_dict())
         return self._run(intent, sender, now), intent
+
+    def _ask_choose(self, sender: str, events: list, now: datetime) -> None:
+        self.pending[sender] = Pending("choose", now + PENDING_FOR, count=len(events),
+                                       run=lambda i: self.ask.picked(sender, events[i - 1], datetime.now(now.tzinfo)))
 
     def _run(self, intent: Intent, sender: str, now: datetime) -> str:
         reply, _ = self._run_intent(intent, sender, now)

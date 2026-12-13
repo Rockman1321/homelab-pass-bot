@@ -185,6 +185,12 @@ class ContactsConfig:
     aliases: dict[str, str] = field(default_factory=dict)
 
 @dataclass
+class AskConfig:
+    enabled: bool = True
+    aliases: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
 class HolidaysConfig:
     enabled: bool = True
     gift_days: int = 14
@@ -321,6 +327,7 @@ class Config:
     calendar_sync: CalendarSyncConfig = field(default_factory=CalendarSyncConfig)
     contacts_sync: ContactsSyncConfig = field(default_factory=ContactsSyncConfig)
     contacts: ContactsConfig = field(default_factory=ContactsConfig)
+    ask: AskConfig = field(default_factory=AskConfig)
     heads_up: HeadsUpConfig = field(default_factory=HeadsUpConfig)
     holidays: HolidaysConfig = field(default_factory=HolidaysConfig)
     places: PlacesConfig = field(default_factory=PlacesConfig)
@@ -431,6 +438,9 @@ def load_config(config_path: str = "config.yaml") -> Config:
         contacts=ContactsConfig(enabled=bool((raw.get("contacts") or {}).get("enabled", True)),
                                 aliases={str(k).lower(): str(v) for k, v in
                                          ((raw.get("contacts") or {}).get("aliases") or {}).items()}),
+        ask=AskConfig(enabled=bool((raw.get("ask") or {}).get("enabled", True)),
+                      aliases={str(k).lower(): str(v) for k, v in
+                               ((raw.get("ask") or {}).get("aliases") or {}).items()}),
         heads_up=_heads_up(raw.get("heads_up") or {}),
         holidays=HolidaysConfig(enabled=bool((raw.get("holidays") or {}).get("enabled", True)),
                                 gift_days=int((raw.get("holidays") or {}).get("gift_days", 14)),

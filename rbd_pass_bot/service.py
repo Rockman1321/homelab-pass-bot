@@ -82,6 +82,8 @@ def run_cycle(config: Config, store: Store, now: datetime, *, force: bool = Fals
     today = now.date().isoformat()
     morning = is_morning_due(config, store, now)
     collected = collect_all(config, now, store)
+    from .ask import Calendar
+    Calendar.remember(collected.events, collected.failed, now, config.lookahead_days)
     _track_todos(collected, store, now, write=True)
     _gather_needs(config, store, collected, now)
     if "Home Assistant to-dos" not in collected.failed:
